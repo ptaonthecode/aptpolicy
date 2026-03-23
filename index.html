@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BSC Trading Dashboard - Dữ Liệu Thực Tế</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --bg-dark: #0b0e11;
+            --bg-panel: #131722;
+            --bg-header: #131722;
+            --text-primary: #eaecef;
+            --text-secondary: #848e9c;
+            --border-color: #2b3139;
+            --up-color: #0ecb81;
+            --down-color: #f6465d;
+            --ref-color: #ffd900;
+            --ceil-color: #ff00ff;
+            --floor-color: #00c5ff;
+            --blue-accent: #2962ff;
+            --ai-color: #8ab4f8;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Roboto', Arial, sans-serif;
+            font-size: 12px;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-primary);
+            height: 100vh;
+            display: flex;
+            overflow: hidden;
+        }
+
+        /* Common Styles */
+        .text-up { color: var(--up-color) !important; }
+        .text-down { color: var(--down-color) !important; }
+        .text-ref { color: var(--ref-color) !important; }
+        .text-ceil { color: var(--ceil-color) !important; }
+        .text-floor { color: var(--floor-color) !important; }
+        .text-bold { font-weight: bold; }
+        
+        /* Input styles - UPDATED: Removed borders/backgrounds on hover/focus */
+        input.editable {
+            background: transparent;
+            border: 1px solid transparent;
+            color: #fff;
+            width: 60px;
+            text-align: right;
+            padding: 2px;
+            font-weight: bold;
+            border-radius: 2px;
+            font-family: inherit;
+            font-size: inherit;
+            cursor: text;
+            transition: color 0.3s;
+        }
+        
+        /* Removed the highlight logic here */
+        input.editable:hover, input.editable:focus {
+            border: 1px solid transparent; /* Giữ border transparent để không vỡ layout */
+            background: transparent;       /* Không đổi màu nền */
+            outline: none;                 /* Bỏ đường viền focus của trình duyệt */
+        }
+        
+        input.editable-symbol {
+            text-align: left;
+            width: 50px;
+            text-transform: uppercase;
+        }
+        input.editable::-webkit-inner-spin-button,
+        input.editable::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+        /* Sidebar & Layout */
+        .sidebar { width: 40px; background-color: var(--bg-panel); border-right: 1px solid var(--border-color); display: flex; flex-direction: column; align-items: center; padding-top: 10px; }
+        .sidebar-icon { color: var(--text-secondary); font-size: 16px; padding: 15px 0; cursor: pointer; }
+        .sidebar-icon:hover, .sidebar-icon.active { color: var(--blue-accent); }
+        .main-content { flex: 1; display: flex; flex-direction: column; }
+        .header { height: 40px; background-color: var(--bg-header); border-bottom: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between; padding: 0 15px; }
+        .header-left { display: flex; align-items: center; gap: 20px; }
+        .logo { font-weight: bold; font-size: 16px; color: #00b0ff; }
+        
+        .nav-tabs span { padding: 0 10px; color: var(--text-secondary); cursor: pointer; transition: color 0.2s; }
+        .nav-tabs span:hover { color: var(--text-primary); }
+        .nav-tabs span.active { color: var(--text-primary); border-bottom: 2px solid var(--blue-accent); padding-bottom: 11px; font-weight: bold; }
+        
+        .user-info { display: flex; align-items: center; gap: 10px; color: var(--text-primary); }
+        .btn-trade { background-color: var(--blue-accent); color: white; border: none; padding: 5px 15px; border-radius: 3px; cursor: pointer; }
+        
+        .dashboard-container { padding: 10px; display: flex; flex-direction: column; gap: 10px; height: 100%; overflow-y: auto; }
+        .panel { background-color: var(--bg-panel); border-radius: 4px; border: 1px solid var(--border-color); padding: 10px; }
+        .panel-header { font-weight: bold; font-size: 13px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+
+        /* Table */
+        .portfolio-section { flex: 0 0 auto; }
+        table { width: 100%; border-collapse: collapse; color: var(--text-primary); }
+        th { text-align: right; color: var(--text-secondary); padding: 8px 5px; border-bottom: 1px solid var(--border-color); font-weight: normal; white-space: nowrap; font-size: 11px; }
+        th:first-child, td:first-child { text-align: left; }
+        td { padding: 8px 5px; text-align: right; border-bottom: 1px solid #1e2329; white-space: nowrap; }
+        
+        /* Market Board Specific Styles */
+        .market-table th { background-color: #1b2029; position: sticky; top: 0; z-index: 10; }
+        .market-table td { font-family: 'Roboto Mono', monospace; font-size: 13px; }
+        .cell-highlight { background-color: rgba(255,255,255,0.05); }
+
+        .tag { padding: 2px 6px; border-radius: 2px; font-size: 10px; margin-right: 4px; }
+        .tag-buy { background: rgba(14, 203, 129, 0.2); color: var(--up-color); }
+        .tag-sell { background: rgba(246, 70, 93, 0.2); color: var(--down-color); }
+
+        /* Bottom Section */
+        .bottom-section { display: flex; gap: 10px; flex: 1; min-height: 300px; }
+        .assets-panel { flex: 1; display: flex; flex-direction: column; }
+        .assets-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .asset-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #1e2329; }
+        .asset-row span:last-child { font-weight: bold; }
+        
+        .chart-panel { flex: 1; display: flex; flex-direction: column; }
+        .chart-controls { display: flex; gap: 5px; margin-bottom: 10px; }
+        .time-btn { background: #2b3139; border: none; color: var(--text-secondary); padding: 4px 8px; border-radius: 3px; cursor: pointer; transition: background 0.2s, color 0.2s; }
+        .time-btn.active { background: var(--blue-accent); color: white; }
+        .chart-area { flex: 1; position: relative; border-top: 1px solid var(--border-color); margin-top: 10px; background: var(--bg-panel); }
+        svg.chart-line { width: 100%; height: 100%; position: absolute; bottom: 0; left: 0; }
+        
+        /* ASSETS TAB STYLES */
+        .assets-overview-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 15px; }
+        .asset-card { background: var(--bg-panel); padding: 15px; border-radius: 6px; border: 1px solid var(--border-color); display: flex; flex-direction: column; justify-content: center; }
+        .asset-card-label { color: var(--text-secondary); font-size: 12px; margin-bottom: 5px; }
+        .asset-card-value { font-size: 16px; font-weight: bold; color: var(--text-primary); }
+        .assets-detail-container { display: flex; gap: 15px; }
+        .assets-detail-col { flex: 1; }
+        
+        /* AI Button & Modal */
+        .btn-ai { background: linear-gradient(135deg, #2962ff 0%, #ab47bc 100%); color: white; border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 11px; font-weight: bold; display: flex; align-items: center; gap: 5px; }
+        .ai-modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 1000; display: none; justify-content: center; align-items: center; backdrop-filter: blur(3px); }
+        .ai-modal-content { background: var(--bg-panel); width: 500px; max-width: 90%; border-radius: 8px; border: 1px solid var(--border-color); box-shadow: 0 4px 20px rgba(0,0,0,0.5); display: flex; flex-direction: column; overflow: hidden; animation: slideUp 0.3s ease; }
+        .ai-modal-header { padding: 15px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; background: rgba(41, 98, 255, 0.1); }
+        .ai-modal-body { padding: 20px; font-size: 13px; line-height: 1.6; color: var(--text-primary); max-height: 400px; overflow-y: auto; white-space: pre-line; }
+        .ai-loading { display: flex; justify-content: center; align-items: center; height: 100px; color: var(--ai-color); gap: 10px; }
+        .spinner { border: 3px solid rgba(255,255,255,0.1); border-top: 3px solid var(--ai-color); border-radius: 50%; width: 20px; height: 20px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: var(--bg-dark); }
+        ::-webkit-scrollbar-thumb { background: #2b3139; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #474d57; }
+    </style>
+</head>
+<body>
+
+    <!-- Sidebar -->
+    <div class="sidebar">
+        <div class="sidebar-icon"><i class="fas fa-bars"></i></div>
+        <div class="sidebar-icon"><i class="fas fa-chart-line"></i></div>
+        <div class="sidebar-icon active"><i class="fas fa-wallet"></i></div>
+        <div class="sidebar-icon"><i class="fas fa-exchange-alt"></i></div>
+        <div class="sidebar-icon"><i class="fas fa-cog"></i></div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="main-content">
+        <div class="header">
+            <div class="header-left">
+                <div class="logo">BSC <span style="color:var(--text-secondary); font-size:10px;">Thị trường</span></div>
+                <div class="nav-tabs">
+                    <!-- Tab Triggers -->
+                    <span id="tab-btn-assets" onclick="switchTab('assets')">Tài sản</span>
+                    <span id="tab-btn-portfolio" class="active" onclick="switchTab('portfolio')">Danh mục</span>
+                    <span id="tab-btn-market" onclick="switchTab('market')">Thị trường HNX</span>
+                </div>
+            </div>
+            <div class="user-info">
+                <span>PHAN VĂN TUẤN ANH - 002C129714</span>
+                <i class="fas fa-user-circle" style="font-size: 18px;"></i>
+                <i class="fas fa-bell"></i>
+                <button class="btn-trade">Giao dịch</button>
+            </div>
+        </div>
+
+        <div class="dashboard-container">
+            <div style="margin-bottom: 5px;">
+                <span style="background: #2b3139; padding: 5px 10px; border-radius: 3px;">
+                    002C129714 - PHAN VĂN TUẤN ANH | Thường - 0001067765 <i class="fas fa-caret-down"></i>
+                </span>
+                <span style="margin-left: 10px; font-style: italic; color: #848e9c; font-size: 11px;">
+                    * Sàn hoạt động từ 9:00-14:30 từ thứ 2 đến thứ 6 hằng tuần
+                </span>
+            </div>
+
+            <!-- ======================= VIEW: DANH MỤC (DEFAULT) ======================= -->
+            <div id="view-portfolio">
+                <!-- 1. Danh mục đầu tư -->
+                <div class="panel portfolio-section">
+                    <div class="panel-header">
+                        <span>Danh mục đầu tư</span>
+                        <div style="display: flex; gap: 15px; align-items: center;">
+                            <!-- NÚT LIVE PRICE MỚI -->
+                            <label style="display: flex; align-items: center; cursor: pointer; font-weight: normal; font-size: 11px; color: var(--text-secondary); user-select: none;">
+                                <input type="checkbox" id="auto-update-toggle" onchange="toggleAutoUpdate()" style="margin-right: 6px; accent-color: var(--blue-accent);">
+                                <i class="fas fa-bolt" style="margin-right: 4px; color: #e1b303;"></i> Live Price
+                            </label>
+                            
+                            <button class="btn-ai" onclick="analyzePortfolio()">
+                                Phân tích AI <i class="fas fa-sparkles"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div style="overflow-x: auto;">
+                        <table id="portfolio-table">
+                            <thead>
+                                <tr>
+                                    <th style="text-align: left;">Lệnh</th>
+                                    <th>Mã CK</th>
+                                    <th>Tổng KL</th>
+                                    <th>KL khả dụng</th>
+                                    <th>Giá vốn</th>
+                                    <th>Giá trị vốn</th>
+                                    <th>Giá TT</th>
+                                    <th>Giá trị TT</th>
+                                    <th>Tỷ trọng</th>
+                                    <th>Lãi/Lỗ</th>
+                                    <th>% Lãi/Lỗ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="portfolio-body"></tbody>
+                            <tfoot>
+                                <tr id="portfolio-total" style="background-color: #1a1e26; font-weight: bold;">
+                                    <td colspan="2">Tổng cộng</td>
+                                    <td id="total-qty">0</td>
+                                    <td id="total-avail">0</td>
+                                    <td></td>
+                                    <td id="total-cost-val">0</td>
+                                    <td></td>
+                                    <td id="total-market-val">0</td>
+                                    <td>100%</td>
+                                    <td id="total-pl">0</td>
+                                    <td id="total-percent">0%</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Bottom Section (Mini Summary) -->
+                <div class="bottom-section" style="margin-top: 10px;">
+                    <!-- 2. Tài sản Mini (2 Charts: Asset Structure & Stock Allocation) -->
+                    <div class="panel assets-panel">
+                        <div class="panel-header">
+                            <span>Tài sản & Phân bổ</span>
+                            <i class="fas fa-ellipsis-h" style="color: var(--text-secondary); cursor: pointer;"></i>
+                        </div>
+                        
+                        <!-- Top: NAV -->
+                        <div style="text-align: center; margin-bottom: 10px;">
+                            <div style="color: var(--text-secondary); font-size: 13px;">Tổng tài sản thực tế (NAV)</div>
+                            <div style="font-size: 24px; font-weight: bold; color: #fff; margin-top: 5px;" id="nav-val-display">0</div>
+                        </div>
+
+                        <!-- Double Chart Container -->
+                        <div style="display: flex; gap: 10px; overflow-x: auto;">
+                            
+                            <!-- CHART 1: Cash vs Stock (Original) -->
+                            <div style="flex: 1; min-width: 140px; display: flex; flex-direction: column; align-items: center; border-right: 1px dashed #2b3139; padding-right: 10px;">
+                                <div style="position: relative; width: 80px; height: 80px; margin-bottom: 10px;">
+                                    <svg width="100%" height="100%" viewBox="0 0 42 42" class="donut">
+                                        <circle class="donut-hole" cx="21" cy="21" r="15.91549430918954" fill="transparent"></circle>
+                                        <circle class="donut-ring" cx="21" cy="21" r="15.91549430918954" fill="transparent" stroke="#2b3139" stroke-width="6"></circle>
+                                        <circle id="chart-cash" cx="21" cy="21" r="15.91549430918954" fill="transparent" stroke="#0ecb81" stroke-width="6" stroke-dasharray="0 100" stroke-dashoffset="25"></circle>
+                                        <circle id="chart-securities" cx="21" cy="21" r="15.91549430918954" fill="transparent" stroke="#2962ff" stroke-width="6" stroke-dasharray="0 100" stroke-dashoffset="25"></circle>
+                                    </svg>
+                                    <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 8px; color: #848e9c; text-align: center;">Cơ cấu<br>Tài sản</div>
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 4px; width: 100%;">
+                                    <div style="display: flex; justify-content: space-between; font-size: 10px;">
+                                        <span style="color: #0ecb81;">● Tiền</span>
+                                        <span id="cash-display" style="font-weight: bold;">0</span>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between; font-size: 10px;">
+                                        <span style="color: #2962ff;">● Cổ phiếu</span>
+                                        <span id="stock-display" style="font-weight: bold;">0</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- CHART 2: Stock Allocation (New) -->
+                            <div style="flex: 1; min-width: 140px; display: flex; flex-direction: column; align-items: center; padding-left: 5px;">
+                                <div style="position: relative; width: 80px; height: 80px; margin-bottom: 10px;">
+                                    <svg width="100%" height="100%" viewBox="0 0 42 42" class="donut" id="stock-allocation-chart">
+                                        <circle class="donut-hole" cx="21" cy="21" r="15.91549430918954" fill="transparent"></circle>
+                                        <circle class="donut-ring" cx="21" cy="21" r="15.91549430918954" fill="transparent" stroke="#2b3139" stroke-width="6"></circle>
+                                    </svg>
+                                    <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 8px; color: #848e9c; text-align: center;">Tỷ trọng<br>Mã CK</div>
+                                </div>
+                                <div id="stock-allocation-legend" style="display: flex; flex-direction: column; gap: 4px; width: 100%; max-height: 50px; overflow-y: auto;">
+                                    <!-- Legend injected by JS -->
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Margin Bar -->
+                        <div style="margin-bottom: 15px; padding: 0 5px; margin-top: 15px;">
+                            <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
+                                <span style="color: var(--text-secondary);">Tỷ lệ ký quỹ</span>
+                                <span style="font-weight: bold; color: #0ecb81;">100% (An toàn)</span>
+                            </div>
+                            <div style="height: 6px; background: #2b3139; border-radius: 3px; overflow: hidden; position: relative;">
+                                <div style="height: 100%; width: 100%; background: #0ecb81;"></div>
+                                <div style="position: absolute; left: 30%; height: 100%; width: 2px; background: #e1b303;"></div>
+                                <div style="position: absolute; left: 25%; height: 100%; width: 2px; background: #f6465d;"></div>
+                            </div>
+                            <div style="display: flex; justify-content: space-between; margin-top: 5px; font-size: 10px; color: #848e9c;">
+                                <span>Force: 25%</span>
+                                <span>Call: 30%</span>
+                                <span>100%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 3. Chart Panel -->
+                    <div class="panel chart-panel">
+                        <div class="panel-header">
+                            <span>Hiệu suất đầu tư</span>
+                            <i class="fas fa-expand"></i>
+                        </div>
+                        <div class="chart-controls">
+                            <button class="time-btn" onclick="changeTimeframe(this, '1W')">1W</button>
+                            <button class="time-btn" onclick="changeTimeframe(this, '1M')">1M</button>
+                            <button class="time-btn active" onclick="changeTimeframe(this, '6M')">6M</button>
+                            <button class="time-btn" onclick="changeTimeframe(this, 'YTD')">YTD</button>
+                        </div>
+                        <div style="margin: 10px 0;">
+                            <span style="color: var(--text-secondary);">Tổng lãi/lỗ:</span>
+                            <span id="chart-pl-val" class="text-up" style="font-size: 14px; font-weight: bold;">0</span>
+                        </div>
+                        <div class="chart-area">
+                            <svg class="chart-line" viewBox="0 0 300 100" preserveAspectRatio="none">
+                                <defs>
+                                    <linearGradient id="gradient-area" x1="0" x2="0" y1="0" y2="1">
+                                        <stop offset="0%" stop-color="rgba(14, 203, 129, 0.4)" />
+                                        <stop offset="100%" stop-color="rgba(14, 203, 129, 0)" />
+                                    </linearGradient>
+                                </defs>
+                                <g stroke="#2b3139" stroke-width="0.5" stroke-dasharray="2">
+                                    <line x1="0" y1="25" x2="300" y2="25"></line>
+                                    <line x1="0" y1="50" x2="300" y2="50"></line>
+                                    <line x1="0" y1="75" x2="300" y2="75"></line>
+                                    <line x1="75" y1="0" x2="75" y2="100"></line>
+                                    <line x1="150" y1="0" x2="150" y2="100"></line>
+                                    <line x1="225" y1="0" x2="225" y2="100"></line>
+                                </g>
+                                <path id="chart-fill" fill="url(#gradient-area)" d="M0,80 L40,90 L80,75 L120,55 L160,60 L200,80 L240,65 L300,75 L300,100 L0,100 Z" />
+                                <path id="main-line" fill="none" stroke="#0ecb81" stroke-width="2" d="M0,80 L40,90 L80,75 L120,55 L160,60 L200,80 L240,65 L300,75" />
+                                <path id="compare-line" fill="none" stroke="#2962ff" stroke-width="1" stroke-dasharray="4" d="M0,90 L60,95 L120,75 L180,65 L240,55 L300,30" opacity="0.6" />
+                            </svg>
+                            <div style="position: absolute; right: 2px; top: 2px; font-size: 9px; color: #848e9c;">+20%</div>
+                            <div style="position: absolute; right: 2px; bottom: 2px; font-size: 9px; color: #848e9c;">-5%</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. Sổ lệnh trong ngày (NEW SECTION) -->
+                <div class="panel" style="margin-top: 10px;">
+                    <div class="panel-header">
+                        <span>Sổ lệnh trong ngày</span>
+                        <div style="font-size: 11px; font-weight: normal; color: var(--text-secondary);">
+                            <span style="cursor: pointer; color: var(--text-primary); border-bottom: 1px solid var(--blue-accent);">Lệnh trong ngày</span>
+                            <span style="margin: 0 5px;">|</span>
+                            <span style="cursor: pointer;">Lệnh điều kiện</span>
+                        </div>
+                    </div>
+                    <div style="overflow-x: auto; max-height: 200px;">
+                        <table style="width: 100%; border-collapse: collapse;">
+                            <thead>
+                                <tr>
+                                    <th style="text-align: left; padding-left: 10px;">Thời gian</th>
+                                    <th style="text-align: center;">Lệnh</th>
+                                    <th style="text-align: left;">Mã CK</th>
+                                    <th style="text-align: right;">Khối lượng</th>
+                                    <th style="text-align: right;">Giá đặt</th>
+                                    <th style="text-align: right;">Đã khớp</th>
+                                    <th style="text-align: right;">Giá khớp</th>
+                                    <th style="text-align: center;">Trạng thái</th>
+                                    <th style="text-align: center;">Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <!-- Mock Data Row 1 -->
+                                <tr>
+                                    <td style="text-align: left; padding-left: 10px;">
+                                        <input type="text" class="editable" style="width: 70px; text-align: left; color: var(--text-secondary);" value="10:45:22">
+                                    </td>
+                                    <td style="text-align: center;"><span class="tag tag-buy">MUA</span></td>
+                                    <td>
+                                        <input type="text" class="editable editable-symbol" style="color: var(--up-color); font-weight: bold;" value="FPT">
+                                    </td>
+                                    <td><input type="text" class="editable" style="text-align: right; width: 60px;" value="1,000"></td>
+                                    <td><input type="text" class="editable" style="text-align: right; width: 60px;" value="95.50"></td>
+                                    <td><input type="text" class="editable" style="text-align: right; width: 60px;" value="0"></td>
+                                    <td><input type="text" class="editable" style="text-align: right; width: 60px;" value="-"></td>
+                                    <td style="text-align: center;">
+                                        <input type="text" class="editable" style="text-align: center; width: 100px; color: var(--ref-color);" value="Chờ gửi">
+                                    </td>
+                                    <td style="text-align: center;">
+                                        <i class="fas fa-times-circle" style="color: var(--down-color); cursor: pointer; font-size: 14px;" title="Hủy lệnh"></i>
+                                        <i class="fas fa-edit" style="color: var(--text-secondary); cursor: pointer; font-size: 14px; margin-left: 8px;" title="Sửa lệnh"></i>
+                                    </td>
+                                </tr>
+                                <!-- Mock Data Row 2 -->
+                                <tr>
+                                    <td style="text-align: left; padding-left: 10px;">
+                                        <input type="text" class="editable" style="width: 70px; text-align: left; color: var(--text-secondary);" value="10:30:15">
+                                    </td>
+                                    <td style="text-align: center;"><span class="tag tag-sell">BÁN</span></td>
+                                    <td>
+                                        <input type="text" class="editable editable-symbol" style="color: var(--down-color); font-weight: bold;" value="CEO">
+                                    </td>
+                                    <td><input type="text" class="editable" style="text-align: right; width: 60px;" value="500"></td>
+                                    <td><input type="text" class="editable" style="text-align: right; width: 60px;" value="22.50"></td>
+                                    <td><input type="text" class="editable" style="text-align: right; width: 60px;" value="200"></td>
+                                    <td><input type="text" class="editable" style="text-align: right; width: 60px;" value="22.50"></td>
+                                    <td style="text-align: center;">
+                                        <input type="text" class="editable" style="text-align: center; width: 100px; color: var(--up-color);" value="Khớp 1 phần">
+                                    </td>
+                                    <td style="text-align: center;">
+                                        <i class="fas fa-times-circle" style="color: var(--down-color); cursor: pointer; font-size: 14px;" title="Hủy phần còn lại"></i>
+                                    </td>
+                                </tr>
+                                 <!-- Mock Data Row 3 -->
+                                 <tr>
+                                    <td style="text-align: left; padding-left: 10px;">
+                                        <input type="text" class="editable" style="width: 70px; text-align: left; color: var(--text-secondary);" value="09:15:05">
+                                    </td>
+                                    <td style="text-align: center;"><span class="tag tag-buy">MUA</span></td>
+                                    <td>
+                                        <input type="text" class="editable editable-symbol" style="color: var(--ceil-color); font-weight: bold;" value="HPG">
+                                    </td>
+                                    <td><input type="text" class="editable" style="text-align: right; width: 60px;" value="2,000"></td>
+                                    <td><input type="text" class="editable" style="text-align: right; width: 60px;" value="MP"></td>
+                                    <td><input type="text" class="editable" style="text-align: right; width: 60px;" value="2,000"></td>
+                                    <td><input type="text" class="editable" style="text-align: right; width: 60px;" value="26.10"></td>
+                                    <td style="text-align: center;">
+                                        <input type="text" class="editable" style="text-align: center; width: 100px; color: var(--text-primary);" value="Đã khớp">
+                                    </td>
+                                    <td style="text-align: center;">-</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ======================= VIEW: TÀI SẢN (HIDDEN) ======================= -->
+            <div id="view-assets" style="display: none; height: 100%; overflow-y: auto;">
+                <!-- 1. Overview Cards -->
+                <div class="assets-overview-grid">
+                    <div class="asset-card">
+                        <span class="asset-card-label">Tổng tài sản ròng (NAV)</span>
+                        <span class="asset-card-value text-up" style="font-size: 20px;" id="asset-view-nav">0</span>
+                    </div>
+                    <div class="asset-card">
+                        <span class="asset-card-label">Tổng tài sản thực tế</span>
+                        <span class="asset-card-value" id="asset-view-total">0</span>
+                    </div>
+                    <div class="asset-card">
+                        <span class="asset-card-label">Sức mua tổng hợp</span>
+                        <span class="asset-card-value text-ref">1,915,221</span>
+                    </div>
+                    <div class="asset-card">
+                        <span class="asset-card-label">Tổng nợ ký quỹ</span>
+                        <span class="asset-card-value text-down">32,741,604</span>
+                    </div>
+                </div>
+
+                <!-- 2. Detail Charts & Info -->
+                <div style="display: flex; gap: 15px; min-height: 350px;">
+                    <!-- Left: Allocation -->
+                    <div class="panel" style="flex: 4; display: flex; flex-direction: column;">
+                        <div class="panel-header">Phân bổ tài sản</div>
+                        <div style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 40px;">
+                            <!-- Big Donut -->
+                            <div style="width: 180px; height: 180px; position: relative;">
+                                <svg width="100%" height="100%" viewBox="0 0 42 42" class="donut">
+                                    <circle class="donut-hole" cx="21" cy="21" r="15.91549430918954" fill="transparent"></circle>
+                                    <circle class="donut-ring" cx="21" cy="21" r="15.91549430918954" fill="transparent" stroke="#2b3139" stroke-width="4"></circle>
+                                    <circle id="asset-view-chart-cash" cx="21" cy="21" r="15.91549430918954" fill="transparent" stroke="#0ecb81" stroke-width="5" stroke-dasharray="0 100" stroke-dashoffset="25"></circle>
+                                    <circle id="asset-view-chart-stock" cx="21" cy="21" r="15.91549430918954" fill="transparent" stroke="#2962ff" stroke-width="5" stroke-dasharray="0 100" stroke-dashoffset="25"></circle>
+                                </svg>
+                                <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center;">
+                                    <div style="font-size: 10px; color: #848e9c;">Tổng TS</div>
+                                    <div style="font-weight: bold;" id="asset-view-center-total">0</div>
+                                </div>
+                            </div>
+                            <!-- Legend -->
+                            <div style="display: flex; flex-direction: column; gap: 15px;">
+                                <div>
+                                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 2px;">
+                                        <div style="width: 10px; height: 10px; background: #0ecb81; border-radius: 2px;"></div>
+                                        <span style="font-weight: bold;">Tiền mặt</span>
+                                    </div>
+                                    <div style="margin-left: 18px; color: var(--text-secondary);" id="asset-view-cash">0</div>
+                                </div>
+                                <div>
+                                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 2px;">
+                                        <div style="width: 10px; height: 10px; background: #2962ff; border-radius: 2px;"></div>
+                                        <span style="font-weight: bold;">Chứng khoán</span>
+                                    </div>
+                                    <div style="margin-left: 18px; color: var(--text-secondary);" id="asset-view-stock">0</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right: Detailed List -->
+                    <div class="panel" style="flex: 6; overflow-y: auto;">
+                        <div class="panel-header">Chi tiết sức mua & Nợ</div>
+                        <div class="assets-detail-container">
+                            <!-- Col 1 -->
+                            <div class="assets-detail-col">
+                                <div class="asset-row">
+                                    <span class="text-secondary">Tiền mặt thực có</span>
+                                    <span id="asset-view-real-cash">34,658,143</span>
+                                </div>
+                                <div class="asset-row">
+                                    <span class="text-secondary">Tiền bán chờ về</span>
+                                    <span>34,658,138</span>
+                                </div>
+                                <div class="asset-row">
+                                    <span class="text-secondary">Tiền cọc mua</span>
+                                    <span>0</span>
+                                </div>
+                                <div class="asset-row" style="margin-top: 20px; border-top: 1px solid var(--border-color); padding-top: 10px;">
+                                    <span class="text-secondary">Hạn mức vay</span>
+                                    <span>5,000,000,000</span>
+                                </div>
+                            </div>
+                            <!-- Col 2 -->
+                            <div class="assets-detail-col">
+                                <div class="asset-row">
+                                    <span class="text-secondary">Nợ gốc Margin</span>
+                                    <span class="text-down">32,741,604</span>
+                                </div>
+                                <div class="asset-row">
+                                    <span class="text-secondary">Nợ ứng trước</span>
+                                    <span class="text-down">32,740,953</span>
+                                </div>
+                                <div class="asset-row">
+                                    <span class="text-secondary">Lãi dự tính</span>
+                                    <span class="text-down">150,000</span>
+                                </div>
+                                <div class="asset-row" style="margin-top: 20px; border-top: 1px solid var(--border-color); padding-top: 10px;">
+                                    <span class="text-secondary">Tỷ lệ Rtt</span>
+                                    <span class="text-up">100% (An toàn)</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+             <!-- ======================= VIEW: THỊ TRƯỜNG HNX (NEW) ======================= -->
+            <div id="view-market" style="display: none; height: 100%; display: flex; flex-direction: column;">
+                <div class="panel" style="flex: 1; display: flex; flex-direction: column; overflow: hidden;">
+                    <div class="panel-header">
+                        <span>Bảng giá trực tuyến HNX</span>
+                        <div style="font-size: 11px; font-weight: normal; color: var(--text-secondary);">
+                            <span style="margin-right: 15px;">HNX-Index: <span class="text-up">231.56 (+1.25%)</span></span>
+                            <span>Thanh khoản: 1,250 tỷ</span>
+                        </div>
+                    </div>
+                    <div style="flex: 1; overflow: auto;">
+                        <table class="market-table" style="width: 100%; border-collapse: separate; border-spacing: 0;">
+                            <thead>
+                                <tr>
+                                    <th rowspan="2" style="border-right: 1px solid #2b3139; text-align: left; padding-left: 10px;">Mã CK</th>
+                                    <th rowspan="2" style="border-right: 1px solid #2b3139;">TC</th>
+                                    <th rowspan="2" style="border-right: 1px solid #2b3139; color: var(--ceil-color);">Trần</th>
+                                    <th rowspan="2" style="border-right: 1px solid #2b3139; color: var(--floor-color);">Sàn</th>
+                                    <th colspan="2" style="border-right: 1px solid #2b3139; text-align: center; border-bottom: 1px solid #2b3139;">Bên Mua</th>
+                                    <th colspan="3" style="border-right: 1px solid #2b3139; text-align: center; border-bottom: 1px solid #2b3139;">Khớp lệnh</th>
+                                    <th colspan="2" style="border-right: 1px solid #2b3139; text-align: center; border-bottom: 1px solid #2b3139;">Bên Bán</th>
+                                    <th rowspan="2" style="text-align: right; padding-right: 10px;">Tổng KL</th>
+                                </tr>
+                                <tr>
+                                    <!-- Buy -->
+                                    <th style="font-weight: normal; color: #848e9c;">Giá 1</th>
+                                    <th style="font-weight: normal; color: #848e9c; border-right: 1px solid #2b3139;">KL 1</th>
+                                    <!-- Match -->
+                                    <th style="font-weight: normal; color: #848e9c;">Giá</th>
+                                    <th style="font-weight: normal; color: #848e9c;">KL</th>
+                                    <th style="font-weight: normal; color: #848e9c; border-right: 1px solid #2b3139;">+/-</th>
+                                    <!-- Sell -->
+                                    <th style="font-weight: normal; color: #848e9c;">Giá 1</th>
+                                    <th style="font-weight: normal; color: #848e9c; border-right: 1px solid #2b3139;">KL 1</th>
+                                </tr>
+                            </thead>
+                            <tbody id="market-body">
+                                <!-- Data will be injected here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- AI Modal -->
+    <div id="ai-modal" class="ai-modal-overlay">
+        <div class="ai-modal-content">
+            <div class="ai-modal-header">
+                <span style="font-weight: bold; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
+                    <i class="fas fa-robot" style="color: var(--blue-accent);"></i> Trợ lý AI Phân Tích Danh Mục
+                </span>
+                <i class="fas fa-times ai-close" onclick="closeAiModal()"></i>
+            </div>
+            <div id="ai-modal-body" class="ai-modal-body"></div>
+        </div>
+    </div>
+
+    <script>
+        // --- GLOBAL STATE ---
+        let cash = 34658143;
+        const debt = 32741604;
+        
+        // CẬP NHẬT: API Key đã được tích hợp trực tiếp vào đây
+        let apiKey = "XXXXX";
+        
+        const chartColors = ['#2962ff', '#e1b303', '#f6465d', '#ab47bc', '#00c5ff', '#ff9800', '#0ecb81'];
+        let currentTotalPL = 0; // Store the actual calculated PL
+
+        // DATABASE GIÁ
+        const marketPrices = {
+            'BCG': 2.53, 'CEO': 21.10, 'DCS': 1.10, 'HHG': 1.30, 'FPT': 95.80, 'VIC': 169.60,
+            'VNM': 60.80, 'HPG': 25.95, 'TCB': 34.50, 'MBB': 22.10, 'STB': 31.20,
+            'ACB': 24.80, 'VHM': 43.50, 'MWG': 46.20, 'MSN': 76.50
+        };
+
+        function getLivePrice(symbol) {
+            const basePrice = marketPrices[symbol];
+            if (!basePrice) return null;
+            const variance = basePrice * 0.01 * (Math.random() - 0.5);
+            return (basePrice + variance).toFixed(2);
+        }
+
+        // --- TAB SWITCHING LOGIC ---
+        function switchTab(tabName) {
+            // Update Tab Headers
+            document.getElementById('tab-btn-assets').className = (tabName === 'assets' ? 'active' : '');
+            document.getElementById('tab-btn-portfolio').className = (tabName === 'portfolio' ? 'active' : '');
+            document.getElementById('tab-btn-market').className = (tabName === 'market' ? 'active' : '');
+
+            // Show/Hide Views
+            document.getElementById('view-portfolio').style.display = (tabName === 'portfolio' ? 'block' : 'none');
+            document.getElementById('view-assets').style.display = (tabName === 'assets' ? 'block' : 'none');
+            document.getElementById('view-market').style.display = (tabName === 'market' ? 'flex' : 'none');
+
+            if(tabName === 'market') renderMarket();
+        }
+
+        // --- HNX MARKET DATA GENERATOR ---
+        const hnxStocks = [
+            { s: 'SHS', r: 18.2 }, { s: 'PVS', r: 38.5 }, { s: 'CEO', r: 21.1 }, { s: 'IDC', r: 52.0 },
+            { s: 'MBS', r: 24.5 }, { s: 'HUT', r: 19.8 }, { s: 'TNG', r: 20.5 }, { s: 'VCS', r: 60.0 },
+            { s: 'IDJ', r: 6.5 }, { s: 'APS', r: 7.2 }, { s: 'API', r: 5.8 }, { s: 'PVC', r: 14.5 },
+            { s: 'VGS', r: 22.1 }, { s: 'LAS', r: 13.8 }, { s: 'DDG', r: 3.5 }, { s: 'AMV', r: 4.2 }
+        ];
+
+        function renderMarket() {
+            const tbody = document.getElementById('market-body');
+            tbody.innerHTML = '';
+
+            hnxStocks.forEach(stock => {
+                const ref = stock.r;
+                const ceil = (ref * 1.1).toFixed(1);
+                const floor = (ref * 0.9).toFixed(1);
+                
+                const changeP = (Math.random() - 0.45) * 0.05 * ref;
+                const matchP = (ref + changeP).toFixed(1);
+                const changeVal = (matchP - ref).toFixed(1);
+                
+                let colorClass = 'text-ref';
+                if (parseFloat(matchP) > ref) colorClass = 'text-up';
+                if (parseFloat(matchP) < ref) colorClass = 'text-down';
+                if (parseFloat(matchP) == parseFloat(ceil)) colorClass = 'text-ceil';
+                if (parseFloat(matchP) == parseFloat(floor)) colorClass = 'text-floor';
+
+                const totalVol = Math.floor(Math.random() * 5000000) + 100000;
+                const matchVol = Math.floor(Math.random() * 10000) + 100;
+                const bidP = (parseFloat(matchP) - 0.1).toFixed(1);
+                const askP = (parseFloat(matchP) + 0.1).toFixed(1);
+                const bidV = Math.floor(Math.random() * 50000);
+                const askV = Math.floor(Math.random() * 50000);
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="text-bold ${colorClass}" style="text-align: left; padding-left: 10px; border-right: 1px solid #2b3139;">${stock.s}</td>
+                    <td class="text-ref" style="border-right: 1px solid #2b3139;">${ref.toFixed(1)}</td>
+                    <td class="text-ceil" style="border-right: 1px solid #2b3139;">${ceil}</td>
+                    <td class="text-floor" style="border-right: 1px solid #2b3139;">${floor}</td>
+                    
+                    <td class="text-bold ${colorClass}">${bidP}</td>
+                    <td class="cell-highlight" style="border-right: 1px solid #2b3139;">${(bidV/10).toFixed(0)}</td>
+                    
+                    <td class="text-bold ${colorClass}" style="background-color: rgba(255,255,255,0.08);">${matchP}</td>
+                    <td class="text-bold ${colorClass}" style="background-color: rgba(255,255,255,0.08);">${(matchVol/10).toFixed(0)}</td>
+                    <td class="${colorClass}" style="border-right: 1px solid #2b3139; background-color: rgba(255,255,255,0.08);">${changeVal > 0 ? '+' : ''}${changeVal}</td>
+                    
+                    <td class="text-bold ${colorClass}">${askP}</td>
+                    <td class="cell-highlight" style="border-right: 1px solid #2b3139;">${(askV/10).toFixed(0)}</td>
+                    
+                    <td style="text-align: right; padding-right: 10px;">${(totalVol).toLocaleString('en-US')}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // --- LOAD DATA ---
+        let portfolio = JSON.parse(localStorage.getItem('bsc_portfolio')) || [
+            { symbol: 'BCG', qty: 100, avail: 100, cost: 2.98, market: 2.53, color: '#0ecb81' },
+            { symbol: 'CEO', qty: 2425, avail: 925, cost: 22.20, market: 21.10, color: '#f6465d' },
+            { symbol: 'DCS', qty: 200, avail: 200, cost: 0.50, market: 1.10, color: '#0ecb81' },
+            { symbol: 'HHG', qty: 140, avail: 140, cost: 1.50, market: 1.30, color: '#f6465d' }
+        ];
+
+        const tbody = document.getElementById('portfolio-body');
+
+        function formatNum(num) {
+            return num.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+        }
+
+        // --- MODIFIED RENDER FUNCTION WITH IDs FOR LIVE UPDATE ---
+        function renderPortfolio() {
+            tbody.innerHTML = '';
+            
+            let totalQty = 0, totalAvail = 0, totalCostVal = 0, totalMarketVal = 0, tempTotalMarketVal = 0;
+
+            portfolio.forEach(item => { tempTotalMarketVal += (item.qty * item.market * 1000); });
+
+            portfolio.forEach((item, index) => {
+                const costVal = item.qty * item.cost * 1000;
+                const marketVal = item.qty * item.market * 1000;
+                const plVal = marketVal - costVal;
+                const plPercent = costVal !== 0 ? (plVal / costVal) * 100 : 0;
+                const weight = tempTotalMarketVal !== 0 ? (marketVal / tempTotalMarketVal) * 100 : 0;
+
+                totalQty += item.qty;
+                totalAvail += item.avail;
+                totalCostVal += costVal;
+                totalMarketVal += marketVal;
+
+                const plClass = plVal >= 0 ? 'text-up' : 'text-down';
+                const plSign = plVal > 0 ? '+' : '';
+                item.color = plVal >= 0 ? '#0ecb81' : '#f6465d';
+
+                const tr = document.createElement('tr');
+                // Added IDs for targeted updates
+                tr.innerHTML = `
+                    <td style="text-align: left;">
+                        <span class="tag tag-buy">Mua</span>
+                        <span class="tag tag-sell">Bán</span>
+                    </td>
+                    <td><input type="text" class="editable editable-symbol" style="color: ${item.color}; font-weight:bold;" value="${item.symbol}" onchange="updateData(${index}, 'symbol', this.value)"></td>
+                    <td><input type="number" class="editable" value="${item.qty}" onchange="updateData(${index}, 'qty', this.value)"></td>
+                    <td>${formatNum(item.avail)}</td>
+                    <td><input type="number" class="editable" value="${item.cost}" step="0.01" onchange="updateData(${index}, 'cost', this.value)"></td>
+                    <td>${formatNum(costVal)}</td>
+                    
+                    <!-- Market Price Input with ID -->
+                    <td><input type="number" class="editable" id="price-input-${index}" value="${item.market}" step="0.01" onchange="updateData(${index}, 'market', this.value)"></td>
+                    
+                    <!-- Cells with IDs for Live Update -->
+                    <td id="mkt-val-${index}">${formatNum(marketVal)}</td>
+                    <td id="weight-${index}">${formatNum(weight)}%</td>
+                    <td id="pl-val-${index}" class="${plClass}">${plSign}${formatNum(plVal)}</td>
+                    <td id="pl-pct-${index}" class="${plClass}">${plSign}${formatNum(plPercent)}%</td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            updateFooterAndCharts(totalQty, totalAvail, totalCostVal, totalMarketVal);
+        }
+
+        function updateFooterAndCharts(totalQty, totalAvail, totalCostVal, totalMarketVal) {
+            const totalPL = totalMarketVal - totalCostVal;
+            const totalPLPercent = totalCostVal !== 0 ? (totalPL / totalCostVal) * 100 : 0;
+            const totalClass = totalPL >= 0 ? 'text-up' : 'text-down';
+            const totalSign = totalPL > 0 ? '+' : '';
+            
+            // Store global PL for 6M view
+            currentTotalPL = totalPL;
+
+            document.getElementById('total-qty').innerText = formatNum(totalQty);
+            document.getElementById('total-avail').innerText = formatNum(totalAvail);
+            document.getElementById('total-cost-val').innerText = formatNum(totalCostVal);
+            document.getElementById('total-market-val').innerText = formatNum(totalMarketVal);
+            
+            const plEl = document.getElementById('total-pl');
+            plEl.innerText = totalSign + formatNum(totalPL);
+            plEl.className = totalClass;
+
+            const plPerEl = document.getElementById('total-percent');
+            plPerEl.innerText = totalSign + formatNum(totalPLPercent) + '%';
+            plPerEl.className = totalClass;
+
+            updateAssets(totalMarketVal, totalPL, totalClass);
+        }
+
+        function updateData(index, field, value) {
+            if (field !== 'symbol') {
+                value = parseFloat(value);
+                if (isNaN(value)) value = 0;
+            } else {
+                value = value.toUpperCase();
+                const livePrice = getLivePrice(value);
+                if (livePrice) portfolio[index].market = parseFloat(livePrice);
+            }
+            portfolio[index][field] = value;
+            if(field === 'qty') portfolio[index].avail = value;
+            
+            localStorage.setItem('bsc_portfolio', JSON.stringify(portfolio));
+            renderPortfolio();
+        }
+
+        // --- NEW: RENDER STOCK ALLOCATION CHART (DYNAMIC SVG) ---
+        function renderStockAllocationChart(totalSecuritiesVal) {
+            const svg = document.getElementById('stock-allocation-chart');
+            const legend = document.getElementById('stock-allocation-legend');
+            if(!svg || !legend) return;
+
+            // Clear old content
+            svg.innerHTML = `
+                <circle class="donut-hole" cx="21" cy="21" r="15.91549430918954" fill="transparent"></circle>
+                <circle class="donut-ring" cx="21" cy="21" r="15.91549430918954" fill="transparent" stroke="#2b3139" stroke-width="6"></circle>
+            `;
+            legend.innerHTML = '';
+
+            if (totalSecuritiesVal === 0) return;
+
+            let cumulativePercent = 0;
+
+            portfolio.forEach((item, index) => {
+                const itemVal = item.qty * item.market * 1000;
+                const percent = (itemVal / totalSecuritiesVal) * 100;
+                const color = chartColors[index % chartColors.length];
+
+                // 1. Add SVG Circle Segment
+                const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                circle.setAttribute("cx", "21");
+                circle.setAttribute("cy", "21");
+                circle.setAttribute("r", "15.91549430918954");
+                circle.setAttribute("fill", "transparent");
+                circle.setAttribute("stroke", color);
+                circle.setAttribute("stroke-width", "6");
+                circle.setAttribute("stroke-dasharray", `${percent} ${100 - percent}`);
+                circle.setAttribute("stroke-dashoffset", `${25 - cumulativePercent}`);
+                svg.appendChild(circle);
+
+                // 2. Add Legend Item
+                const legItem = document.createElement('div');
+                legItem.innerHTML = `
+                    <div style="display: flex; align-items: center; justify-content: space-between; font-size: 10px;">
+                        <div style="display: flex; align-items: center; gap: 5px;">
+                            <div style="width: 6px; height: 6px; background: ${color}; border-radius: 50%;"></div>
+                            <span style="font-weight: bold; color: var(--text-primary);">${item.symbol}</span>
+                        </div>
+                        <span style="color: var(--text-secondary);">${percent.toFixed(0)}%</span>
+                    </div>
+                `;
+                legend.appendChild(legItem);
+
+                cumulativePercent += percent;
+            });
+        }
+
+        function updateAssets(securitiesVal, totalPL, colorClass) {
+            const nav = cash + securitiesVal - debt;
+            const totalAssets = cash + securitiesVal;
+            const cashPercent = totalAssets > 0 ? (cash / totalAssets) * 100 : 0;
+            const stockPercent = totalAssets > 0 ? (securitiesVal / totalAssets) * 100 : 0;
+
+            // --- 1. UPDATE PORTFOLIO VIEW (Mini Asset Panel) ---
+            const navDisplay = document.getElementById('nav-val-display');
+            if(navDisplay) navDisplay.innerText = formatNum(nav);
+            
+            // Update CHART 1: Cash vs Stock (Original)
+            if(document.getElementById('cash-display')) document.getElementById('cash-display').innerText = formatNum(cash);
+            if(document.getElementById('stock-display')) document.getElementById('stock-display').innerText = formatNum(securitiesVal);
+            
+            const circleCash = document.getElementById('chart-cash');
+            const circleStock = document.getElementById('chart-securities');
+            if(circleCash && circleStock) {
+                circleCash.style.strokeDasharray = `${cashPercent} ${100 - cashPercent}`;
+                circleCash.style.strokeDashoffset = "25";
+                circleStock.style.strokeDasharray = `${stockPercent} ${100 - stockPercent}`;
+                circleStock.style.strokeDashoffset = `${25 - cashPercent}`;
+            }
+
+            // Update CHART 2: Stock Allocation (New)
+            renderStockAllocationChart(securitiesVal);
+            
+            // Update PL Chart (Always update to current PL initially, can be overridden by buttons)
+            // But if user is on 1W/1M, we might want to respect that.
+            // For simplicity in this demo, if "6M" is active (default), we update it.
+            const activeBtn = document.querySelector('.time-btn.active');
+            if (activeBtn && activeBtn.innerText === '6M') {
+                if(document.getElementById('chart-pl-val')) {
+                    const chartPl = document.getElementById('chart-pl-val');
+                    chartPl.innerText = formatNum(totalPL);
+                    chartPl.className = colorClass;
+                }
+            }
+
+            // --- 2. UPDATE ASSETS VIEW (Full Asset Tab) ---
+            if(document.getElementById('asset-view-nav')) document.getElementById('asset-view-nav').innerText = formatNum(nav);
+            if(document.getElementById('asset-view-total')) document.getElementById('asset-view-total').innerText = formatNum(totalAssets);
+            if(document.getElementById('asset-view-center-total')) document.getElementById('asset-view-center-total').innerText = formatNum(totalAssets);
+            
+            if(document.getElementById('asset-view-cash')) document.getElementById('asset-view-cash').innerText = formatNum(cash);
+            if(document.getElementById('asset-view-real-cash')) document.getElementById('asset-view-real-cash').innerText = formatNum(cash);
+            
+            if(document.getElementById('asset-view-stock')) document.getElementById('asset-view-stock').innerText = formatNum(securitiesVal);
+
+            // Large Donut (Asset View - Keeps Cash vs Stock)
+            const avCircleCash = document.getElementById('asset-view-chart-cash');
+            const avCircleStock = document.getElementById('asset-view-chart-stock');
+            if(avCircleCash && avCircleStock) {
+                avCircleCash.style.strokeDasharray = `${cashPercent} ${100 - cashPercent}`;
+                avCircleCash.style.strokeDashoffset = "25";
+                avCircleStock.style.strokeDasharray = `${stockPercent} ${100 - stockPercent}`;
+                avCircleStock.style.strokeDashoffset = `${25 - cashPercent}`;
+            }
+        }
+
+        // --- CHART & AI LOGIC ---
+        // Mock P/L for other timeframes
+        const chartPaths = {
+            '1W': {
+                line: "M0,50 L50,45 L100,60 L150,55 L200,40 L250,50 L300,30",
+                area: "M0,50 L50,45 L100,60 L150,55 L200,40 L250,50 L300,30 L300,100 L0,100 Z",
+                compare: "M0,55 L60,60 L120,50 L180,55 L240,45 L300,40",
+                pl: 3500000
+            },
+            '1M': {
+                line: "M0,60 L40,70 L80,50 L120,60 L160,40 L200,50 L240,30 L300,45",
+                area: "M0,60 L40,70 L80,50 L120,60 L160,40 L200,50 L240,30 L300,45 L300,100 L0,100 Z",
+                compare: "M0,65 L50,75 L100,55 L150,65 L200,45 L250,55 L300,50",
+                pl: -2100000
+            },
+            '6M': {
+                line: "M0,80 L40,90 L80,75 L120,55 L160,60 L200,80 L240,65 L300,75",
+                area: "M0,80 L40,90 L80,75 L120,55 L160,60 L200,80 L240,65 L300,75 L300,100 L0,100 Z",
+                compare: "M0,90 L60,95 L120,75 L180,65 L240,55 L300,30",
+                pl: null // Use actual PL
+            },
+            'YTD': {
+                line: "M0,85 L50,80 L100,60 L150,70 L200,50 L250,40 L300,20",
+                area: "M0,85 L50,80 L100,60 L150,70 L200,50 L250,40 L300,20 L300,100 L0,100 Z",
+                compare: "M0,80 L60,75 L120,65 L180,70 L240,60 L300,30",
+                pl: 15200000
+            }
+        };
+
+        function changeTimeframe(btn, timeframe) {
+            const buttons = document.querySelectorAll('.time-btn');
+            buttons.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            
+            const mainLine = document.getElementById('main-line');
+            const chartFill = document.getElementById('chart-fill');
+            const compareLine = document.getElementById('compare-line');
+            const plText = document.getElementById('chart-pl-val');
+            
+            if (chartPaths[timeframe]) {
+                // Update SVG
+                mainLine.setAttribute('d', chartPaths[timeframe].line);
+                chartFill.setAttribute('d', chartPaths[timeframe].area);
+                compareLine.setAttribute('d', chartPaths[timeframe].compare);
+                
+                // Update PL Text
+                let displayPL = 0;
+                if (timeframe === '6M') {
+                    displayPL = currentTotalPL; // Use live calculated PL
+                } else {
+                    displayPL = chartPaths[timeframe].pl; // Use mock history PL
+                }
+                
+                if (plText) {
+                    plText.innerText = formatNum(displayPL);
+                    plText.className = displayPL >= 0 ? 'text-up' : 'text-down';
+                }
+            }
+        }
+
+        function analyzePortfolio() {
+            const modal = document.getElementById('ai-modal');
+            const modalBody = document.getElementById('ai-modal-body');
+            modal.style.display = 'flex';
+            modalBody.innerHTML = `<div class="ai-loading"><div class="spinner"></div><span>Gemini đang phân tích danh mục...</span></div>`;
+
+            const portfolioSummary = portfolio.map(p => ({
+                symbol: p.symbol, costPrice: p.cost, currentPrice: p.market,
+                plPercent: ((p.market - p.cost) / p.cost * 100).toFixed(2) + "%"
+            }));
+
+            const prompt = `Đóng vai trò chuyên gia chứng khoán, phân tích ngắn gọn danh mục sau (giá nghìn VND): ${JSON.stringify(portfolioSummary)}. Nhận xét rủi ro và đưa ra lời khuyên hành động (Mua/Bán/Giữ).`;
+
+            callGeminiAPI(prompt)
+                .then(text => { modalBody.innerHTML = formatAiResponse(text); })
+                .catch(err => { modalBody.innerHTML = `<span style="color: #f6465d;">Lỗi: ${err.message}</span>`; });
+        }
+
+        async function callGeminiAPI(prompt) {
+            // Check if API Key exists, if not prompt user
+            if (!apiKey) {
+                apiKey = promptUserForKey();
+                if (!apiKey) throw new Error("Cần có API Key để sử dụng tính năng này.");
+            }
+
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            const payload = { contents: [{ parts: [{ text: prompt }] }] };
+            
+            try {
+                const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                
+                // Handle 403 Forbidden (Key invalid/expired)
+                if (response.status === 403 || response.status === 400) {
+                    // Nếu key cứng bị lỗi, thử hỏi lại người dùng
+                    apiKey = promptUserForKey("API Key trong mã nguồn không hợp lệ. Vui lòng nhập key mới:");
+                    if (!apiKey) throw new Error("Cần có API Key hợp lệ.");
+                    return await callGeminiAPI(prompt); // Retry once with new key
+                }
+
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                const data = await response.json();
+                return data.candidates[0].content.parts[0].text;
+            } catch (e) {
+                // Prevent infinite loop if something else is wrong
+                if(e.message && e.message.includes("Recursion")) throw new Error("Không thể kết nối API.");
+                throw e;
+            }
+        }
+
+        // Helper to prompt user
+        function promptUserForKey(msg = "Vui lòng nhập Google Gemini API Key của bạn:") {
+            const key = prompt(msg, "");
+            if (key) {
+                localStorage.setItem('gemini_api_key', key);
+                return key;
+            }
+            return null;
+        }
+
+        function formatAiResponse(text) { return text.replace(/\*\*(.*?)\*\*/g, '<strong style="color: #8ab4f8;">$1</strong>'); }
+        function closeAiModal() { document.getElementById('ai-modal').style.display = 'none'; }
+        window.onclick = function(event) { if (event.target == document.getElementById('ai-modal')) closeAiModal(); }
+
+        // --- AUTO UPDATE LOGIC ---
+        let updateInterval;
+
+        function toggleAutoUpdate() {
+            const toggle = document.getElementById('auto-update-toggle');
+            if (toggle.checked) {
+                // Start updating every 2 seconds
+                updateInterval = setInterval(autoUpdateMarket, 2000);
+                // Update immediately
+                autoUpdateMarket();
+            } else {
+                clearInterval(updateInterval);
+            }
+        }
+
+        function autoUpdateMarket() {
+            let totalQty = 0;
+            let totalAvail = 0;
+            let totalCostVal = 0;
+            let totalMarketVal = 0;
+            let tempTotalMarketVal = 0;
+
+            // 1. First pass: Update data model and Calculate total market value for weighting
+            portfolio.forEach((item, index) => {
+                const livePriceStr = getLivePrice(item.symbol);
+                if (livePriceStr) {
+                    const livePrice = parseFloat(livePriceStr);
+                    
+                    // CRITICAL: Do NOT update if user is currently typing in this input
+                    const inputEl = document.getElementById(`price-input-${index}`);
+                    if (inputEl && document.activeElement !== inputEl) {
+                        item.market = livePrice;
+                        inputEl.value = livePrice;
+                        
+                        // Flash Effect
+                        const oldVal = parseFloat(inputEl.getAttribute('data-prev')) || livePrice;
+                        inputEl.style.color = livePrice >= oldVal ? 'var(--up-color)' : 'var(--down-color)';
+                        inputEl.setAttribute('data-prev', livePrice);
+                    }
+                }
+                tempTotalMarketVal += (item.qty * item.market * 1000);
+            });
+
+            // 2. Second pass: Calculate derived values and update DOM
+            portfolio.forEach((item, index) => {
+                const costVal = item.qty * item.cost * 1000;
+                const marketVal = item.qty * item.market * 1000;
+                const plVal = marketVal - costVal;
+                const plPercent = costVal !== 0 ? (plVal / costVal) * 100 : 0;
+                const weight = tempTotalMarketVal !== 0 ? (marketVal / tempTotalMarketVal) * 100 : 0;
+
+                totalQty += parseFloat(item.qty);
+                totalAvail += parseFloat(item.avail);
+                totalCostVal += costVal;
+                totalMarketVal += marketVal;
+
+                const plClass = plVal >= 0 ? 'text-up' : 'text-down';
+                const plSign = plVal > 0 ? '+' : '';
+
+                // Targeted DOM Updates
+                document.getElementById(`mkt-val-${index}`).innerText = formatNum(marketVal);
+                document.getElementById(`weight-${index}`).innerText = formatNum(weight) + '%';
+                
+                const plValEl = document.getElementById(`pl-val-${index}`);
+                plValEl.innerText = plSign + formatNum(plVal);
+                plValEl.className = plClass;
+
+                const plPctEl = document.getElementById(`pl-pct-${index}`);
+                plPctEl.innerText = plSign + formatNum(plPercent) + '%';
+                plPctEl.className = plClass;
+            });
+
+            // 3. Update Footer and Charts
+            updateFooterAndCharts(totalQty, totalAvail, totalCostVal, totalMarketVal);
+        }
+
+        renderPortfolio();
+    </script>
+</body>
+</html>"
